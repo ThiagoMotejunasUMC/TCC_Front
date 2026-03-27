@@ -1,0 +1,9 @@
+@import "tailwindcss";
+
+[data-radix-popper-content-wrapper] {
+    z-index: 50 !important;
+}
+
+[data-radix-select-content] {
+    z-index: 9999 !important;
+}
