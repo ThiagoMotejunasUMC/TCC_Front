@@ -1,31 +1,33 @@
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { fornecedorApi } from "@/lib/api/fornecedor.api"
 import { viacepApi } from "@/lib/api/viacep.api"
 import type { Fornecedor } from "@/types"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Card, CardContent } from "@/components/ui/card"
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
-import { Plus, Pencil, Trash2, Search } from "lucide-react"
+import { toast } from "sonner"
+import { Plus, Pencil, Trash2, Search, MapPin } from "lucide-react"
 import { useAuthContext } from "@/hooks/useAuthContext"
-
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
+import Pagination from "@/components/pagination"
 
 const emptyForm = {
-    nome: "", cnpj: "", email: "", telefone: "",
-    cep: "", logradouro: "", numero: "", bairro: "", cidade: "", estado: ""
+    nome: "", cnpj: "", email: "", telefone: "", celular: "",
+    site: "", observacao: "", cep: "", logradouro: "",
+    numero: "", complemento: "", bairro: "", cidade: "", estado: ""
 }
 
 export default function FornecedoresPage() {
     const queryClient = useQueryClient()
     const { isDiretor } = useAuthContext()
     const [busca, setBusca] = useState("")
+    const [page, setPage] = useState(1)
+    const [pageSize, setPageSize] = useState(20)
     const [dialogOpen, setDialogOpen] = useState(false)
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
     const [editando, setEditando] = useState<Fornecedor | null>(null)
     const [form, setForm] = useState(emptyForm)
     const [buscandoCep, setBuscandoCep] = useState(false)
+
+    useEffect(() => { setPage(1) }, [busca])
 
     const { data: fornecedores = [], isLoading } = useQuery({
         queryKey: ["fornecedores", busca],
@@ -34,28 +36,20 @@ export default function FornecedoresPage() {
 
     const criarMutation = useMutation({
         mutationFn: fornecedorApi.criar,
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ["fornecedores"] })
-            fecharDialog()
-        }
+        onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["fornecedores"] }); toast.success("Fornecedor cadastrado!"); fecharDialog() },
+        onError: () => toast.error("Erro ao cadastrar fornecedor")
     })
 
     const atualizarMutation = useMutation({
-        mutationFn: ({ id, data }: { id: number; data: Partial<Fornecedor> }) =>
-            fornecedorApi.atualizar(id, data),
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ["fornecedores"] })
-            fecharDialog()
-        }
+        mutationFn: ({ id, data }: { id: number; data: Partial<Fornecedor> }) => fornecedorApi.atualizar(id, data),
+        onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["fornecedores"] }); toast.success("Fornecedor atualizado!"); fecharDialog() },
+        onError: () => toast.error("Erro ao atualizar fornecedor")
     })
 
     const deletarMutation = useMutation({
         mutationFn: fornecedorApi.deletar,
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ["fornecedores"] })
-            setDeleteDialogOpen(false)
-            setEditando(null)
-        }
+        onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["fornecedores"] }); toast.success("Fornecedor desativado!"); setDeleteDialogOpen(false); setEditando(null) },
+        onError: () => toast.error("Erro ao desativar fornecedor")
     })
 
     const buscarCep = async () => {
@@ -63,209 +57,175 @@ export default function FornecedoresPage() {
         setBuscandoCep(true)
         try {
             const dados = await viacepApi.buscar(form.cep)
-            setForm(f => ({
-                ...f,
-                logradouro: dados.logradouro || "",
-                bairro: dados.bairro || "",
-                cidade: dados.cidade || "",
-                estado: dados.estado || ""
-            }))
-        } catch {
-            alert("CEP não encontrado")
-        } finally {
-            setBuscandoCep(false)
-        }
+            setForm(f => ({ ...f, logradouro: dados.logradouro || "", bairro: dados.bairro || "", cidade: dados.cidade || "", estado: dados.estado || "" }))
+            toast.success("CEP encontrado!")
+        } catch { toast.error("CEP não encontrado") }
+        finally { setBuscandoCep(false) }
     }
 
-    const abrirCriar = () => {
-        setEditando(null)
-        setForm(emptyForm)
-        setDialogOpen(true)
-    }
-
-    const abrirEditar = (fornecedor: Fornecedor) => {
-        setEditando(fornecedor)
-        setForm({
-            nome: fornecedor.nome || "",
-            cnpj: fornecedor.cnpj || "",
-            email: fornecedor.email || "",
-            telefone: fornecedor.telefone || "",
-            cep: fornecedor.cep || "",
-            logradouro: fornecedor.logradouro || "",
-            numero: fornecedor.numero || "",
-            bairro: fornecedor.bairro || "",
-            cidade: fornecedor.cidade || "",
-            estado: fornecedor.estado || ""
-        })
-        setDialogOpen(true)
-    }
-
-    const fecharDialog = () => {
-        setDialogOpen(false)
-        setEditando(null)
-        setForm(emptyForm)
-    }
+    const fecharDialog = () => { setDialogOpen(false); setEditando(null); setForm(emptyForm) }
 
     const handleSubmit = () => {
-        if (!form.nome.trim()) return
-        if (editando) {
-            atualizarMutation.mutate({ id: editando.id, data: form })
-        } else {
-            criarMutation.mutate(form)
-        }
+        if (!form.nome.trim()) { toast.warning("Nome obrigatório"); return }
+        if (editando) atualizarMutation.mutate({ id: editando.id, data: form })
+        else criarMutation.mutate(form)
     }
 
+    const paginados = fornecedores.slice((page - 1) * pageSize, page * pageSize)
+
+    const field = (label: string, key: keyof typeof emptyForm, opts?: { required?: boolean; placeholder?: string; grid?: string; type?: string }) => (
+        <div className="ibm-field" style={{ gridColumn: opts?.grid }}>
+            <label className={`ibm-label${opts?.required ? " ibm-label-required" : ""}`}>{label}</label>
+            <input type={opts?.type || "text"} className="ibm-input" value={form[key]} onChange={e => setForm(f => ({ ...f, [key]: e.target.value }))} placeholder={opts?.placeholder || ""} style={{ width: "100%" }} />
+        </div>
+    )
+
     return (
-        <div className="p-6 space-y-6">
-            <div className="flex items-center justify-between">
-                <div>
-                    <h1 className="text-2xl font-bold text-gray-800">Fornecedores</h1>
-                    <p className="text-sm text-gray-500">Gerencie os fornecedores do sistema</p>
-                </div>
-                <Button onClick={abrirCriar} className="gap-2">
-                    <Plus size={16} /> Novo Fornecedor
-                </Button>
+        <div>
+            <div className="ibm-page-header">
+                <div className="ibm-page-title">Fornecedores</div>
+                <div className="ibm-page-desc">Gerencie os fornecedores cadastrados no sistema</div>
             </div>
 
-            <div className="relative">
-                <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-                <Input
-                    placeholder="Buscar fornecedor..."
-                    value={busca}
-                    onChange={e => setBusca(e.target.value)}
-                    className="pl-9"
-                />
-            </div>
-
-            {isLoading ? (
-                <p className="text-center text-gray-400 py-8">Carregando...</p>
-            ) : fornecedores.length === 0 ? (
-                <p className="text-center text-gray-400 py-8">Nenhum fornecedor cadastrado</p>
-            ) : (
-                <div className="grid gap-3">
-                    {fornecedores.map(f => (
-                        <Card key={f.id}>
-                            <CardContent className="flex items-center justify-between p-4">
-                                <div>
-                                    <p className="font-medium">{f.nome}</p>
-                                    <p className="text-sm text-gray-400">
-                                        {[f.cidade, f.estado].filter(Boolean).join(" - ")}
-                                        {f.cnpj && ` · CNPJ: ${f.cnpj}`}
-                                    </p>
-                                </div>
-                                <div className="flex gap-2">
-                                    <Button size="sm" variant="ghost" onClick={() => abrirEditar(f)}>
-                                        <Pencil size={15} />
-                                    </Button>
-                                    {isDiretor() && (
-                                        <Button size="sm" variant="ghost" className="text-red-500 hover:text-red-600 hover:bg-red-50"
-                                            onClick={() => { setEditando(f); setDeleteDialogOpen(true) }}>
-                                            <Trash2 size={15} />
-                                        </Button>
-                                    )}
-                                </div>
-                            </CardContent>
-                        </Card>
-                    ))}
-                </div>
-            )}
-
-            {/* Dialog Criar/Editar */}
-            <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-                <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
-                    <DialogHeader>
-                        <DialogTitle>{editando ? "Editar Fornecedor" : "Novo Fornecedor"}</DialogTitle>
-                    </DialogHeader>
-                    <div className="space-y-4 py-2">
-                        <div className="space-y-1">
-                            <Label>Nome *</Label>
-                            <Input value={form.nome} onChange={e => setForm(f => ({ ...f, nome: e.target.value }))} placeholder="Nome do fornecedor" />
+            <div style={{ padding: "16px" }}>
+                <div className="ibm-section">
+                    <div className="ibm-toolbar">
+                        <div className="ibm-search">
+                            <Search size={16} color="var(--ibm-gray-50)" />
+                            <input placeholder="Buscar fornecedor..." value={busca} onChange={e => setBusca(e.target.value)} />
                         </div>
-                        <div className="grid grid-cols-2 gap-3">
-                            <div className="space-y-1">
-                                <Label>CNPJ</Label>
-                                <Input value={form.cnpj} onChange={e => setForm(f => ({ ...f, cnpj: e.target.value }))} placeholder="00.000.000/0000-00" />
-                            </div>
-                            <div className="space-y-1">
-                                <Label>Telefone</Label>
-                                <Input value={form.telefone} onChange={e => setForm(f => ({ ...f, telefone: e.target.value }))} placeholder="(11) 99999-9999" />
-                            </div>
-                        </div>
-                        <div className="space-y-1">
-                            <Label>E-mail</Label>
-                            <Input value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} placeholder="contato@fornecedor.com" />
-                        </div>
-
-                        <div className="border-t pt-3">
-                            <p className="text-sm font-medium text-gray-600 mb-3">Endereço</p>
-                            <div className="flex gap-2 mb-3">
-                                <div className="flex-1 space-y-1">
-                                    <Label>CEP</Label>
-                                    <Input
-                                        value={form.cep}
-                                        onChange={e => setForm(f => ({ ...f, cep: e.target.value }))}
-                                        placeholder="00000-000"
-                                        maxLength={9}
-                                    />
-                                </div>
-                                <div className="flex items-end">
-                                    <Button variant="outline" onClick={buscarCep} disabled={buscandoCep}>
-                                        {buscandoCep ? "Buscando..." : "Buscar CEP"}
-                                    </Button>
-                                </div>
-                            </div>
-                            <div className="space-y-3">
-                                <div className="space-y-1">
-                                    <Label>Logradouro</Label>
-                                    <Input value={form.logradouro} onChange={e => setForm(f => ({ ...f, logradouro: e.target.value }))} placeholder="Rua, Avenida..." />
-                                </div>
-                                <div className="grid grid-cols-2 gap-3">
-                                    <div className="space-y-1">
-                                        <Label>Número</Label>
-                                        <Input value={form.numero} onChange={e => setForm(f => ({ ...f, numero: e.target.value }))} placeholder="123" />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <Label>Bairro</Label>
-                                        <Input value={form.bairro} onChange={e => setForm(f => ({ ...f, bairro: e.target.value }))} placeholder="Bairro" />
-                                    </div>
-                                </div>
-                                <div className="grid grid-cols-2 gap-3">
-                                    <div className="space-y-1">
-                                        <Label>Cidade</Label>
-                                        <Input value={form.cidade} onChange={e => setForm(f => ({ ...f, cidade: e.target.value }))} placeholder="Cidade" />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <Label>Estado</Label>
-                                        <Input value={form.estado} onChange={e => setForm(f => ({ ...f, estado: e.target.value }))} placeholder="SP" maxLength={2} />
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
+                        <button className="ibm-btn-primary" onClick={() => { setEditando(null); setForm(emptyForm); setDialogOpen(true) }} style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                            <Plus size={16} />Novo Fornecedor
+                        </button>
                     </div>
-                    <DialogFooter>
-                        <Button variant="outline" onClick={fecharDialog}>Cancelar</Button>
-                        <Button onClick={handleSubmit} disabled={criarMutation.isPending || atualizarMutation.isPending}>
+
+                    {isLoading ? (
+                        <div style={{ padding: "40px", textAlign: "center", color: "var(--ibm-gray-50)" }}>Carregando...</div>
+                    ) : fornecedores.length === 0 ? (
+                        <div style={{ padding: "40px", textAlign: "center", color: "var(--ibm-gray-50)" }}>Nenhum fornecedor encontrado</div>
+                    ) : (
+                        <>
+                            <table className="ibm-table">
+                                <thead>
+                                    <tr>
+                                        <th>NOME</th>
+                                        <th>CNPJ</th>
+                                        <th>CONTATO</th>
+                                        <th>LOCALIZAÇÃO</th>
+                                        <th>STATUS</th>
+                                        <th></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {paginados.map(f => (
+                                        <tr key={f.id} style={{ opacity: f.ativo ? 1 : 0.5 }}>
+                                            <td>
+                                                <div style={{ fontWeight: 500 }}>{f.nome}</div>
+                                                {f.site && <div style={{ fontSize: "12px", color: "var(--ibm-blue)" }}>{f.site}</div>}
+                                            </td>
+                                            <td style={{ fontFamily: "monospace", color: "var(--ibm-gray-70)" }}>{f.cnpj || "—"}</td>
+                                            <td>
+                                                {f.email && <div style={{ fontSize: "13px" }}>{f.email}</div>}
+                                                {f.telefone && <div style={{ fontSize: "12px", color: "var(--ibm-gray-50)" }}>{f.telefone}</div>}
+                                                {f.celular && <div style={{ fontSize: "12px", color: "var(--ibm-gray-50)" }}>{f.celular}</div>}
+                                            </td>
+                                            <td>
+                                                {f.cidade ? (
+                                                    <div style={{ display: "flex", alignItems: "center", gap: "4px", fontSize: "13px", color: "var(--ibm-gray-70)" }}>
+                                                        <MapPin size={12} />{f.cidade}{f.estado ? `, ${f.estado}` : ""}
+                                                    </div>
+                                                ) : <span style={{ color: "var(--ibm-gray-50)" }}>—</span>}
+                                            </td>
+                                            <td>
+                                                {f.ativo
+                                                    ? <span className="ibm-badge ibm-badge-green"><span className="status-dot dot-green" />Ativo</span>
+                                                    : <span className="ibm-badge ibm-badge-gray"><span className="status-dot dot-gray" />Inativo</span>}
+                                            </td>
+                                            <td>
+                                                <div style={{ display: "flex", gap: "4px" }}>
+                                                    <button className="ibm-btn-ghost" style={{ padding: "4px 8px", height: "32px" }}
+                                                        onClick={() => { setEditando(f); setForm({ nome: f.nome || "", cnpj: f.cnpj || "", email: f.email || "", telefone: f.telefone || "", celular: f.celular || "", site: f.site || "", observacao: f.observacao || "", cep: f.cep || "", logradouro: f.logradouro || "", numero: f.numero || "", complemento: f.complemento || "", bairro: f.bairro || "", cidade: f.cidade || "", estado: f.estado || "" }); setDialogOpen(true) }}>
+                                                        <Pencil size={14} />
+                                                    </button>
+                                                    {isDiretor() && (
+                                                        <button className="ibm-btn-ghost" style={{ padding: "4px 8px", height: "32px", color: "var(--ibm-red)" }} onClick={() => { setEditando(f); setDeleteDialogOpen(true) }}>
+                                                            <Trash2 size={14} />
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                            <Pagination
+                                total={fornecedores.length}
+                                page={page}
+                                pageSize={pageSize}
+                                onPageChange={setPage}
+                                onPageSizeChange={setPageSize}
+                            />
+                        </>
+                    )}
+                </div>
+            </div>
+
+            <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+                <DialogContent style={{ borderRadius: 0, maxWidth: "600px", maxHeight: "90vh", overflowY: "auto" }}>
+                    <DialogHeader>
+                        <DialogTitle style={{ fontFamily: "IBM Plex Sans", fontWeight: 400, fontSize: "18px" }}>
+                            {editando ? "Editar Fornecedor" : "Novo Fornecedor"}
+                        </DialogTitle>
+                    </DialogHeader>
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", padding: "8px 0" }}>
+                        {field("Nome", "nome", { required: true, grid: "1 / -1", placeholder: "Nome do fornecedor" })}
+                        {field("CNPJ", "cnpj", { placeholder: "00.000.000/0000-00" })}
+                        {field("E-mail", "email", { type: "email", placeholder: "contato@fornecedor.com" })}
+                        {field("Telefone", "telefone", { placeholder: "(11) 3333-3333" })}
+                        {field("Celular", "celular", { placeholder: "(11) 99999-9999" })}
+                        {field("Site", "site", { grid: "1 / -1", placeholder: "https://www.fornecedor.com.br" })}
+                        {field("Observação", "observacao", { grid: "1 / -1", placeholder: "Observações sobre o fornecedor" })}
+                        <div style={{ gridColumn: "1 / -1", borderTop: "1px solid var(--ibm-gray-20)", paddingTop: "12px" }}>
+                            <div style={{ fontSize: "12px", fontWeight: 600, color: "var(--ibm-gray-70)", letterSpacing: ".32px", marginBottom: "12px" }}>ENDEREÇO</div>
+                        </div>
+                        <div className="ibm-field">
+                            <label className="ibm-label">CEP</label>
+                            <div style={{ display: "flex", gap: "0" }}>
+                                <input className="ibm-input" value={form.cep} onChange={e => setForm(f => ({ ...f, cep: e.target.value }))} placeholder="00000-000" maxLength={9} style={{ flex: 1 }} />
+                                <button className="ibm-btn-secondary" onClick={buscarCep} disabled={buscandoCep} style={{ flexShrink: 0, whiteSpace: "nowrap" }}>
+                                    {buscandoCep ? "Buscando..." : "Buscar CEP"}
+                                </button>
+                            </div>
+                        </div>
+                        {field("Número", "numero", { placeholder: "123" })}
+                        {field("Logradouro", "logradouro", { grid: "1 / -1", placeholder: "Rua, Avenida..." })}
+                        {field("Complemento", "complemento", { placeholder: "Apto, Sala..." })}
+                        {field("Bairro", "bairro", { placeholder: "Bairro" })}
+                        {field("Cidade", "cidade", { placeholder: "Cidade" })}
+                        {field("Estado", "estado", { placeholder: "SP" })}
+                    </div>
+                    <DialogFooter style={{ gap: 0 }}>
+                        <button className="ibm-btn-secondary" onClick={fecharDialog}>Cancelar</button>
+                        <button className="ibm-btn-primary" onClick={handleSubmit} disabled={criarMutation.isPending || atualizarMutation.isPending}>
                             {criarMutation.isPending || atualizarMutation.isPending ? "Salvando..." : "Salvar"}
-                        </Button>
+                        </button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
 
-            {/* Dialog Deletar */}
             <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-                <DialogContent>
+                <DialogContent style={{ borderRadius: 0, maxWidth: "480px" }}>
                     <DialogHeader>
-                        <DialogTitle>Confirmar exclusão</DialogTitle>
+                        <DialogTitle style={{ fontFamily: "IBM Plex Sans", fontWeight: 400, fontSize: "18px" }}>Confirmar desativação</DialogTitle>
                     </DialogHeader>
-                    <p className="text-sm text-gray-600">
-                        Tem certeza que deseja excluir o fornecedor <strong>{editando?.nome}</strong>? Esta ação não pode ser desfeita.
+                    <p style={{ fontSize: "14px", color: "var(--ibm-gray-70)", padding: "8px 0" }}>
+                        Deseja desativar o fornecedor <strong>{editando?.nome}</strong>?
                     </p>
-                    <DialogFooter>
-                        <Button variant="outline" onClick={() => setDeleteDialogOpen(false)}>Cancelar</Button>
-                        <Button variant="destructive" onClick={() => editando && deletarMutation.mutate(editando.id)}
-                            disabled={deletarMutation.isPending}>
-                            {deletarMutation.isPending ? "Excluindo..." : "Excluir"}
-                        </Button>
+                    <DialogFooter style={{ gap: 0 }}>
+                        <button className="ibm-btn-secondary" onClick={() => setDeleteDialogOpen(false)}>Cancelar</button>
+                        <button className="ibm-btn-danger" onClick={() => editando && deletarMutation.mutate(editando.id)} disabled={deletarMutation.isPending}>
+                            {deletarMutation.isPending ? "Desativando..." : "Desativar"}
+                        </button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>

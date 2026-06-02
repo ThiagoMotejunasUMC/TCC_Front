@@ -1,20 +1,19 @@
-import { createContext, useState, useEffect } from "react"
-import type { ReactNode } from "react"
-import type { Usuario } from "@/types"
+import { createContext, useState, useEffect, type ReactNode } from "react"
 import { usuarioApi } from "@/lib/api/usuario.api"
+import type { Usuario } from "@/types"
 
 interface AuthContextType {
     usuario: Usuario | null
     loading: boolean
-    login: (access_token: string, refresh_token: string) => Promise<void>
+    login: (accessToken: string, refreshToken: string) => Promise<void>
     logout: () => void
     isAdmin: () => boolean
     isDiretor: () => boolean
 }
 
-const AuthContext = createContext<AuthContextType>({} as AuthContextType)
+export const AuthContext = createContext<AuthContextType>({} as AuthContextType)
 
-function AuthProvider({ children }: { children: ReactNode }) {
+export function AuthProvider({ children }: { children: ReactNode }) {
     const [usuario, setUsuario] = useState<Usuario | null>(null)
     const [loading, setLoading] = useState(true)
 
@@ -33,9 +32,9 @@ function AuthProvider({ children }: { children: ReactNode }) {
         }
     }, [])
 
-    const login = async (access_token: string, refresh_token: string) => {
-        localStorage.setItem("access_token", access_token)
-        localStorage.setItem("refresh_token", refresh_token)
+    const login = async (accessToken: string, refreshToken: string) => {
+        localStorage.setItem("access_token", accessToken)
+        localStorage.setItem("refresh_token", refreshToken)
         const user = await usuarioApi.obterMe()
         setUsuario(user)
     }
@@ -44,7 +43,6 @@ function AuthProvider({ children }: { children: ReactNode }) {
         localStorage.removeItem("access_token")
         localStorage.removeItem("refresh_token")
         setUsuario(null)
-        window.location.href = "/login"
     }
 
     const isAdmin = () => usuario?.cargo === "admin"
@@ -56,5 +54,3 @@ function AuthProvider({ children }: { children: ReactNode }) {
         </AuthContext.Provider>
     )
 }
-
-export { AuthContext, AuthProvider }

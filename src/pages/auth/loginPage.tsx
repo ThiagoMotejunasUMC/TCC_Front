@@ -1,11 +1,7 @@
 import { useState } from "react"
-import { useNavigate } from "react-router-dom"
+import { useNavigate, Link } from "react-router-dom"
 import { useAuthContext } from "@/hooks/useAuthContext"
 import { authApi } from "@/lib/api/auth.api"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 
 export default function LoginPage() {
     const [email, setEmail] = useState("")
@@ -31,45 +27,117 @@ export default function LoginPage() {
     }
 
     return (
-        <div className="min-h-screen flex items-center justify-center bg-gray-50">
-            <Card className="w-full max-w-md shadow-lg">
-                <CardHeader className="space-y-1 text-center">
-                    <CardTitle className="text-2xl font-bold">SGE</CardTitle>
-                    <CardDescription>Sistema de Gerenciamento de Estoque</CardDescription>
-                </CardHeader>
-                <CardContent>
-                    <form onSubmit={handleSubmit} className="space-y-4">
-                        <div className="space-y-2">
-                            <Label htmlFor="email">E-mail</Label>
-                            <Input
+        <div style={{
+            minHeight: "100vh",
+            display: "flex",
+            fontFamily: "'IBM Plex Sans', sans-serif",
+            background: "var(--ibm-gray-10)"
+        }}>
+            {/* Left panel */}
+            <div style={{
+                width: "400px",
+                background: "var(--ibm-gray-100)",
+                display: "flex",
+                flexDirection: "column",
+                justifyContent: "space-between",
+                padding: "40px",
+                flexShrink: 0
+            }}>
+                <div>
+                    <div style={{ color: "#fff", fontSize: "24px", fontWeight: 600, marginBottom: "8px" }}>
+                        SGE
+                    </div>
+                    <div style={{ color: "var(--ibm-gray-50)", fontSize: "14px" }}>
+                        Sistema de Gerenciamento de Estoque
+                    </div>
+                </div>
+                <div>
+                    <div style={{ color: "var(--ibm-gray-30)", fontSize: "28px", fontWeight: 300, lineHeight: 1.3, marginBottom: "16px" }}>
+                        Controle completo do seu estoque de eletrônicos
+                    </div>
+                    <div style={{ color: "var(--ibm-gray-50)", fontSize: "13px", lineHeight: 1.6 }}>
+                        Rastreie cada unidade física com número de série, gerencie movimentações e monitore alertas em tempo real.
+                    </div>
+                </div>
+                <div style={{ color: "var(--ibm-gray-70)", fontSize: "12px" }}>
+                    © 2026 SGE — Universidade de Mogi das Cruzes
+                </div>
+            </div>
+
+            {/* Right panel */}
+            <div style={{
+                flex: 1,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                padding: "40px"
+            }}>
+                <div style={{ width: "100%", maxWidth: "400px" }}>
+                    <div style={{ marginBottom: "32px" }}>
+                        <h1 style={{ fontSize: "28px", fontWeight: 400, color: "var(--ibm-gray-100)", marginBottom: "8px" }}>
+                            Entrar no sistema
+                        </h1>
+                        <p style={{ fontSize: "14px", color: "var(--ibm-gray-70)" }}>
+                            Use suas credenciais para acessar o SGE
+                        </p>
+                    </div>
+
+                    <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
+                        <div className="ibm-field">
+                            <label className="ibm-label ibm-label-required" htmlFor="email">E-mail</label>
+                            <input
                                 id="email"
                                 type="email"
+                                className="ibm-input"
                                 placeholder="seu@email.com"
                                 value={email}
-                                onChange={(e) => setEmail(e.target.value)}
+                                onChange={e => setEmail(e.target.value)}
                                 required
+                                style={{ width: "100%" }}
                             />
                         </div>
-                        <div className="space-y-2">
-                            <Label htmlFor="password">Senha</Label>
-                            <Input
+
+                        <div className="ibm-field">
+                            <label className="ibm-label ibm-label-required" htmlFor="password">Senha</label>
+                            <input
                                 id="password"
                                 type="password"
+                                className="ibm-input"
                                 placeholder="••••••••"
                                 value={password}
-                                onChange={(e) => setPassword(e.target.value)}
+                                onChange={e => setPassword(e.target.value)}
                                 required
+                                style={{ width: "100%" }}
                             />
                         </div>
+
                         {error && (
-                            <p className="text-sm text-red-500 text-center">{error}</p>
+                            <div className="ibm-notification-error">
+                                <span>⚠</span>
+                                {error}
+                            </div>
                         )}
-                        <Button type="submit" className="w-full" disabled={loading}>
-                            {loading ? "Entrando..." : "Entrar"}
-                        </Button>
+
+                        <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                            <Link
+                                to="/esqueci-senha"
+                                style={{ fontSize: "13px", color: "var(--ibm-blue)", textDecoration: "none" }}
+                            >
+                                Esqueci minha senha
+                            </Link>
+                        </div>
+
+                        <button
+                            type="submit"
+                            className="ibm-btn-primary"
+                            disabled={loading}
+                            style={{ width: "100%", justifyContent: "center" }}
+                        >
+                            {loading ? "Autenticando..." : "Entrar"}
+                        </button>
                     </form>
-                </CardContent>
-            </Card>
+                </div>
+            </div>
         </div>
     )
 }

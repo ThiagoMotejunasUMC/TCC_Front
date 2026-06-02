@@ -1,9 +1,354 @@
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@300;400;500;600&display=swap');
+
 @import "tailwindcss";
 
-[data-radix-popper-content-wrapper] {
-    z-index: 50 !important;
+:root {
+  --ibm-blue: #0f62fe;
+  --ibm-blue-dark: #0043ce;
+  --ibm-blue-hover: #0353e9;
+  --ibm-blue-light: #edf5ff;
+  --ibm-gray-10: #f4f4f4;
+  --ibm-gray-20: #e0e0e0;
+  --ibm-gray-30: #c6c6c6;
+  --ibm-gray-50: #8d8d8d;
+  --ibm-gray-70: #525252;
+  --ibm-gray-80: #393939;
+  --ibm-gray-90: #262626;
+  --ibm-gray-100: #161616;
+  --ibm-green: #24a148;
+  --ibm-green-light: #defbe6;
+  --ibm-red: #da1e28;
+  --ibm-red-light: #fff1f1;
+  --ibm-yellow: #f1c21b;
+  --ibm-yellow-light: #fdf6dd;
+  --ibm-teal: #009d9a;
+  --ibm-teal-light: #d9fbfb;
+  --ibm-purple: #8a3ffc;
+  --ibm-purple-light: #f6f2ff;
 }
 
-[data-radix-select-content] {
-    z-index: 9999 !important;
+* {
+  box-sizing: border-box;
+}
+
+body {
+  font-family: 'IBM Plex Sans', sans-serif;
+  background: var(--ibm-gray-10);
+  color: var(--ibm-gray-100);
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+}
+
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: var(--ibm-gray-10); }
+::-webkit-scrollbar-thumb { background: var(--ibm-gray-30); }
+::-webkit-scrollbar-thumb:hover { background: var(--ibm-gray-50); }
+
+.ibm-btn-primary {
+  background: var(--ibm-blue) !important;
+  color: #fff !important;
+  border-radius: 0 !important;
+  border: none !important;
+  font-family: 'IBM Plex Sans', sans-serif !important;
+  font-size: 14px !important;
+  font-weight: 400 !important;
+  padding: 8px 16px !important;
+  height: 40px !important;
+}
+.ibm-btn-primary:hover { background: var(--ibm-blue-dark) !important; }
+
+.ibm-btn-secondary {
+  background: transparent !important;
+  color: var(--ibm-gray-70) !important;
+  border: 1px solid var(--ibm-gray-30) !important;
+  border-radius: 0 !important;
+  font-family: 'IBM Plex Sans', sans-serif !important;
+  font-size: 14px !important;
+  height: 40px !important;
+}
+.ibm-btn-secondary:hover { background: var(--ibm-gray-10) !important; }
+
+.ibm-btn-danger {
+  background: var(--ibm-red) !important;
+  color: #fff !important;
+  border-radius: 0 !important;
+  border: none !important;
+  height: 40px !important;
+}
+.ibm-btn-danger:hover { background: #b81922 !important; }
+
+.ibm-btn-ghost {
+  background: transparent !important;
+  color: var(--ibm-gray-70) !important;
+  border: none !important;
+  border-radius: 0 !important;
+  height: 40px !important;
+}
+.ibm-btn-ghost:hover { background: var(--ibm-gray-20) !important; }
+
+.ibm-input {
+  border-radius: 0 !important;
+  border: none !important;
+  border-bottom: 1px solid var(--ibm-gray-50) !important;
+  background: var(--ibm-gray-10) !important;
+  font-family: 'IBM Plex Sans', sans-serif !important;
+  font-size: 14px !important;
+  height: 40px !important;
+  padding: 0 40px 0 16px !important;
+  color: var(--ibm-gray-100) !important;
+}
+.ibm-input:focus {
+  outline: 2px solid var(--ibm-blue) !important;
+  outline-offset: -2px !important;
+  border-bottom-color: var(--ibm-blue) !important;
+  box-shadow: none !important;
+}
+
+.ibm-select {
+  border-radius: 0 !important;
+  border: none !important;
+  border-bottom: 1px solid var(--ibm-gray-50) !important;
+  background: var(--ibm-gray-10) !important;
+  font-family: 'IBM Plex Sans', sans-serif !important;
+  font-size: 14px !important;
+  height: 40px !important;
+}
+
+.ibm-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.ibm-table thead { background: var(--ibm-gray-10); }
+.ibm-table th {
+  padding: 12px 16px;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ibm-gray-70);
+  letter-spacing: 0.32px;
+  border-bottom: 1px solid var(--ibm-gray-20);
+  white-space: nowrap;
+  user-select: none;
+}
+.ibm-table td {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--ibm-gray-10);
+  color: var(--ibm-gray-90);
+  font-size: 14px;
+  vertical-align: middle;
+}
+.ibm-table tr:hover td { background: var(--ibm-gray-10); }
+.ibm-table tr.selected td { background: var(--ibm-blue-light); }
+
+.ibm-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  font-size: 12px;
+  font-weight: 500;
+  border-radius: 0;
+}
+.ibm-badge-green { background: var(--ibm-green-light); color: #0e6027; }
+.ibm-badge-blue { background: var(--ibm-blue-light); color: var(--ibm-blue-dark); }
+.ibm-badge-red { background: var(--ibm-red-light); color: #a2191f; }
+.ibm-badge-gray { background: var(--ibm-gray-20); color: var(--ibm-gray-70); }
+.ibm-badge-yellow { background: var(--ibm-yellow-light); color: #8e6a00; }
+.ibm-badge-teal { background: var(--ibm-teal-light); color: #005d5d; }
+.ibm-badge-purple { background: var(--ibm-purple-light); color: #491d8b; }
+
+.status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+}
+.dot-green { background: var(--ibm-green); }
+.dot-red { background: var(--ibm-red); }
+.dot-yellow { background: var(--ibm-yellow); }
+.dot-gray { background: var(--ibm-gray-50); }
+.dot-teal { background: var(--ibm-teal); }
+
+.ibm-tile {
+  background: #fff;
+  border: 1px solid var(--ibm-gray-20);
+  padding: 16px;
+}
+
+.ibm-toolbar {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--ibm-gray-20);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: #fff;
+}
+
+.ibm-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--ibm-gray-10);
+  border: none;
+  border-bottom: 1px solid var(--ibm-gray-50);
+  padding: 0 12px;
+  height: 40px;
+  min-width: 240px;
+}
+.ibm-search input {
+  background: transparent;
+  border: none;
+  outline: none;
+  font-size: 14px;
+  color: var(--ibm-gray-100);
+  font-family: 'IBM Plex Sans', sans-serif;
+  width: 100%;
+}
+.ibm-search:focus-within {
+  outline: 2px solid var(--ibm-blue);
+  outline-offset: -2px;
+}
+
+.ibm-notification-error {
+  border-left: 3px solid var(--ibm-red);
+  background: var(--ibm-red-light);
+  padding: 12px 16px;
+  font-size: 14px;
+  color: var(--ibm-gray-100);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ibm-dialog-overlay {
+  background: rgba(22, 22, 22, 0.5) !important;
+}
+.ibm-dialog {
+  border-radius: 0 !important;
+  border: none !important;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.3) !important;
+}
+.ibm-dialog-header {
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--ibm-gray-20);
+}
+.ibm-dialog-title {
+  font-size: 18px;
+  font-weight: 400;
+  color: var(--ibm-gray-100);
+}
+.ibm-dialog-body {
+  padding: 24px;
+}
+.ibm-dialog-footer {
+  padding: 16px 24px;
+  border-top: 1px solid var(--ibm-gray-20);
+  display: flex;
+  justify-content: flex-end;
+  gap: 0;
+  background: var(--ibm-gray-10);
+}
+
+.ibm-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ibm-label {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--ibm-gray-70);
+  letter-spacing: 0.32px;
+}
+.ibm-label-required::after {
+  content: ' *';
+  color: var(--ibm-red);
+}
+
+.ibm-page-header {
+  padding: 16px 24px;
+  background: #fff;
+  border-bottom: 1px solid var(--ibm-gray-20);
+  margin-bottom: 0;
+}
+.ibm-page-title {
+  font-size: 20px;
+  font-weight: 400;
+  color: var(--ibm-gray-100);
+  letter-spacing: 0;
+}
+.ibm-page-desc {
+  font-size: 13px;
+  color: var(--ibm-gray-70);
+  margin-top: 4px;
+}
+
+.ibm-metric-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1px;
+  background: var(--ibm-gray-20);
+  border: 1px solid var(--ibm-gray-20);
+}
+.ibm-metric-card {
+  background: #fff;
+  padding: 16px;
+  position: relative;
+  min-height: 96px;
+}
+.ibm-metric-label {
+  font-size: 12px;
+  color: var(--ibm-gray-70);
+  letter-spacing: 0.32px;
+  margin-bottom: 8px;
+}
+.ibm-metric-value {
+  font-size: 32px;
+  font-weight: 300;
+  color: var(--ibm-gray-100);
+  line-height: 1;
+}
+.ibm-metric-sub {
+  font-size: 12px;
+  color: var(--ibm-gray-50);
+  margin-top: 6px;
+}
+.ibm-metric-icon {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  color: var(--ibm-gray-30);
+}
+.ibm-metric-card.danger { border-top: 3px solid var(--ibm-red); }
+.ibm-metric-card.danger .ibm-metric-value { color: var(--ibm-red); }
+
+.ibm-section {
+  background: #fff;
+  border: 1px solid var(--ibm-gray-20);
+}
+.ibm-section-header {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--ibm-gray-10);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.ibm-section-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ibm-gray-100);
+}
+
+.ibm-divider {
+  height: 1px;
+  background: var(--ibm-gray-20);
+  margin: 0;
+}
+
+aside nav a:hover {
+    background: #2c2c2c !important;
+    color: #fff !important;
 }

@@ -1,186 +1,289 @@
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { movimentacaoApi } from "@/lib/api/movimentacao.api"
-import { variacaoApi } from "@/lib/api/variacao.api"
+import { itemApi } from "@/lib/api/item.api"
 import { produtoApi } from "@/lib/api/produto.api"
-import type { Movimentacao } from "@/types"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Card, CardContent } from "@/components/ui/card"
-import { Badge } from "@/components/ui/badge"
+import { toast } from "sonner"
+import { Plus, Download, ArrowDownCircle, ArrowUpCircle, ChevronRight } from "lucide-react"
+import { useAuthContext } from "@/hooks/useAuthContext"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Plus, Download, ArrowDownCircle, ArrowUpCircle } from "lucide-react"
-import { useAuthContext } from "@/hooks/useAuthContext"
+import Pagination from "@/components/pagination"
+import SearchDialog from "@/components/search-dialog"
 
 const emptyForm = {
-    variacao_id: "" as string | number,
-    tipo: "" as string,
-    motivo: "" as string,
-    quantidade: "" as string | number,
-    observacao: "" as string,
+    item_id: "" as string | number,
+    tipo: "",
+    motivo: "",
+    observacao: "",
 }
 
 const motivos = {
     entrada: ["Compra", "Devolução", "Ajuste de inventário"],
-    saida: ["Venda", "Descarte", "Ajuste de inventário"],
+    saida: ["Venda", "Descarte", "Manutenção", "Ajuste de inventário"],
+}
+
+const statusLabel: Record<string, string> = {
+    disponivel: "Disponível",
+    vendido: "Vendido",
+    danificado: "Danificado",
+    em_manutencao: "Em Manutenção",
+    mostruario: "Mostruário",
 }
 
 export default function MovimentacoesPage() {
     const queryClient = useQueryClient()
     const { isDiretor } = useAuthContext()
     const [dialogOpen, setDialogOpen] = useState(false)
-    const [filtroTipo, setFiltroTipo] = useState<string>("")
+    const [filtroTipo, setFiltroTipo] = useState("")
+    const [page, setPage] = useState(1)
+    const [pageSize, setPageSize] = useState(20)
     const [form, setForm] = useState(emptyForm)
+
+    // SearchDialog states
+    const [itemDialogOpen, setItemDialogOpen] = useState(false)
+    const [itemSelecionado, setItemSelecionado] = useState("")
+
+    useEffect(() => { setPage(1) }, [filtroTipo])
 
     const { data: movimentacoes = [], isLoading } = useQuery({
         queryKey: ["movimentacoes", filtroTipo],
-        queryFn: () => movimentacaoApi.listar({ tipo: filtroTipo || undefined, limit: 100 }),
+        queryFn: () => movimentacaoApi.listar({ tipo: filtroTipo || undefined, limit: 1000 }),
     })
-
-    const { data: variacoes = [] } = useQuery({
-        queryKey: ["variacoes"],
-        queryFn: () => variacaoApi.listar(),
+    const { data: itens = [] } = useQuery({
+        queryKey: ["itens"],
+        queryFn: () => itemApi.listar()
     })
-
     const { data: produtos = [] } = useQuery({
         queryKey: ["produtos"],
-        queryFn: () => produtoApi.listar(),
+        queryFn: () => produtoApi.listar()
     })
 
     const registrarMutation = useMutation({
         mutationFn: () => movimentacaoApi.registrar({
-            variacao_id: Number(form.variacao_id),
+            item_id: Number(form.item_id),
             tipo: form.tipo,
             motivo: form.motivo || undefined,
-            quantidade: Number(form.quantidade),
             observacao: form.observacao || undefined,
         }),
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ["movimentacoes"] })
-            queryClient.invalidateQueries({ queryKey: ["variacoes"] })
+            queryClient.invalidateQueries({ queryKey: ["itens"] })
             queryClient.invalidateQueries({ queryKey: ["alertas"] })
             queryClient.invalidateQueries({ queryKey: ["produtos"] })
+            queryClient.invalidateQueries({ queryKey: ["notificacoes"] })
+            toast.success("Movimentação registrada!")
             fecharDialog()
-        }
+        },
+        onError: (e: any) => toast.error(e?.response?.data?.detail || "Erro ao registrar movimentação")
     })
 
     const fecharDialog = () => {
         setDialogOpen(false)
         setForm(emptyForm)
+        setItemSelecionado("")
     }
 
     const handleSubmit = () => {
-        if (!form.variacao_id || !form.tipo || !form.quantidade) return
+        if (!form.item_id || !form.tipo) {
+            toast.warning("Preencha os campos obrigatórios")
+            return
+        }
         registrarMutation.mutate()
     }
 
-    const nomeVariacao = (mov: Movimentacao) => {
-        const variacao = variacoes.find(v => v.id === mov.variacao_id)
-        if (!variacao) return `Variação #${mov.variacao_id}`
-        const produto = produtos.find(p => p.id === variacao.produto_id)
-        return `${produto?.nome || "Produto"} — ${variacao.sku}`
+    const nomeProduto = (item_id: number) => {
+        const item = itens.find(i => i.id === item_id)
+        if (!item) return `Item #${item_id}`
+        const produto = produtos.find(p => p.id === item.produto_id)
+        return `${produto?.nome || "Produto"} — ${item.numero_serie}`
     }
 
+    const paginadas = movimentacoes.slice((page - 1) * pageSize, page * pageSize)
+
+    // Monta os itens para o SearchDialog
+    // Filtra por status: se tipo = saida, mostra só disponíveis; se entrada, mostra todos
+    const itensFiltradosPorTipo = form.tipo === "saida"
+        ? itens.filter(i => i.status === "disponivel" && i.ativo)
+        : itens.filter(i => i.ativo)
+
+    const itensParaDialog = itensFiltradosPorTipo.map(i => {
+        const produto = produtos.find(p => p.id === i.produto_id)
+        return {
+            id: i.id,
+            nome: produto?.nome || `Produto #${i.produto_id}`,
+            descricao: `Nº série: ${i.numero_serie}${i.cor ? ` · ${i.cor}` : ""}`,
+            badge: statusLabel[i.status] || i.status,
+        }
+    })
+
+    const tabs = [
+        { value: "", label: "Todas" },
+        { value: "entrada", label: "Entradas" },
+        { value: "saida", label: "Saídas" },
+    ]
+
     return (
-        <div className="p-6 space-y-6">
-            <div className="flex items-center justify-between">
-                <div>
-                    <h1 className="text-2xl font-bold text-gray-800">Movimentações</h1>
-                    <p className="text-sm text-gray-500">Registre entradas e saídas de estoque</p>
-                </div>
-                <div className="flex gap-2">
-                    {isDiretor() && (
-                        <Button variant="outline" className="gap-2" onClick={() => movimentacaoApi.exportarCsv()}>
-                            <Download size={16} /> Exportar CSV
-                        </Button>
-                    )}
-                    <Button onClick={() => setDialogOpen(true)} className="gap-2">
-                        <Plus size={16} /> Nova Movimentação
-                    </Button>
+        <div>
+            <div className="ibm-page-header">
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+                    <div>
+                        <div className="ibm-page-title">Movimentações</div>
+                        <div className="ibm-page-desc">Registre e acompanhe entradas e saídas de itens</div>
+                    </div>
+                    <div style={{ display: "flex", gap: "0" }}>
+                        {isDiretor() && (
+                            <button
+                                className="ibm-btn-secondary"
+                                onClick={() => movimentacaoApi.exportarCsv()}
+                                style={{ display: "flex", alignItems: "center", gap: "6px" }}
+                            >
+                                <Download size={16} />Exportar CSV
+                            </button>
+                        )}
+                        <button
+                            className="ibm-btn-primary"
+                            onClick={() => setDialogOpen(true)}
+                            style={{ display: "flex", alignItems: "center", gap: "6px" }}
+                        >
+                            <Plus size={16} />Nova Movimentação
+                        </button>
+                    </div>
                 </div>
             </div>
 
-            {/* Filtro por tipo */}
-            <div className="flex gap-2">
-                <Button
-                    variant={filtroTipo === "" ? "default" : "outline"}
-                    size="sm"
-                    onClick={() => setFiltroTipo("")}
-                >
-                    Todas
-                </Button>
-                <Button
-                    variant={filtroTipo === "entrada" ? "default" : "outline"}
-                    size="sm"
-                    onClick={() => setFiltroTipo("entrada")}
-                    className="gap-1"
-                >
-                    <ArrowDownCircle size={14} /> Entradas
-                </Button>
-                <Button
-                    variant={filtroTipo === "saida" ? "default" : "outline"}
-                    size="sm"
-                    onClick={() => setFiltroTipo("saida")}
-                    className="gap-1"
-                >
-                    <ArrowUpCircle size={14} /> Saídas
-                </Button>
-            </div>
-
-            {isLoading ? (
-                <p className="text-center text-gray-400 py-8">Carregando...</p>
-            ) : movimentacoes.length === 0 ? (
-                <p className="text-center text-gray-400 py-8">Nenhuma movimentação registrada</p>
-            ) : (
-                <div className="grid gap-3">
-                    {movimentacoes.map(m => (
-                        <Card key={m.id}>
-                            <CardContent className="flex items-center justify-between p-4">
-                                <div className="flex items-center gap-3">
-                                    {m.tipo === "entrada" ? (
-                                        <ArrowDownCircle size={20} className="text-green-500 shrink-0" />
-                                    ) : (
-                                        <ArrowUpCircle size={20} className="text-red-500 shrink-0" />
-                                    )}
-                                    <div>
-                                        <p className="font-medium">{nomeVariacao(m)}</p>
-                                        <p className="text-sm text-gray-400">
-                                            {m.motivo || "Sem motivo"}
-                                            {m.observacao && ` · ${m.observacao}`}
-                                        </p>
-                                    </div>
-                                </div>
-                                <div className="text-right">
-                                    <Badge variant={m.tipo === "entrada" ? "default" : "secondary"}>
-                                        {m.tipo === "entrada" ? "+" : "-"}{m.quantidade} un.
-                                    </Badge>
-                                    <p className="text-xs text-gray-400 mt-1">
-                                        {new Date(m.criado_em).toLocaleDateString("pt-BR")} às{" "}
-                                        {new Date(m.criado_em).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
-                                    </p>
-                                </div>
-                            </CardContent>
-                        </Card>
+            <div style={{ padding: "16px" }}>
+                {/* Tabs */}
+                <div style={{ display: "flex", borderBottom: "1px solid var(--ibm-gray-20)", marginBottom: "16px" }}>
+                    {tabs.map(tab => (
+                        <button
+                            key={tab.value}
+                            onClick={() => setFiltroTipo(tab.value)}
+                            style={{
+                                padding: "10px 16px", fontSize: "13px", border: "none",
+                                borderBottom: filtroTipo === tab.value ? "2px solid var(--ibm-blue)" : "2px solid transparent",
+                                background: "transparent",
+                                color: filtroTipo === tab.value ? "var(--ibm-blue)" : "var(--ibm-gray-70)",
+                                cursor: "pointer", fontFamily: "IBM Plex Sans",
+                                fontWeight: filtroTipo === tab.value ? 500 : 400,
+                                marginBottom: "-1px",
+                            }}
+                        >
+                            {tab.label}
+                        </button>
                     ))}
                 </div>
-            )}
+
+                <div className="ibm-section">
+                    {isLoading ? (
+                        <div style={{ padding: "40px", textAlign: "center", color: "var(--ibm-gray-50)" }}>
+                            Carregando...
+                        </div>
+                    ) : movimentacoes.length === 0 ? (
+                        <div style={{ padding: "40px", textAlign: "center", color: "var(--ibm-gray-50)" }}>
+                            Nenhuma movimentação encontrada
+                        </div>
+                    ) : (
+                        <>
+                            <table className="ibm-table">
+                                <thead>
+                                    <tr>
+                                        <th>TIPO</th>
+                                        <th>PRODUTO / Nº SÉRIE</th>
+                                        <th>MOTIVO</th>
+                                        <th>TRANSIÇÃO DE STATUS</th>
+                                        <th>OBSERVAÇÃO</th>
+                                        <th>DATA / HORA</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {paginadas.map(m => (
+                                        <tr key={m.id}>
+                                            <td>
+                                                {m.tipo === "entrada" ? (
+                                                    <span className="ibm-badge ibm-badge-green">
+                                                        <ArrowDownCircle size={12} />Entrada
+                                                    </span>
+                                                ) : (
+                                                    <span className="ibm-badge ibm-badge-red">
+                                                        <ArrowUpCircle size={12} />Saída
+                                                    </span>
+                                                )}
+                                            </td>
+                                            <td>
+                                                <div style={{ fontWeight: 500 }}>
+                                                    {nomeProduto(m.item_id).split(" — ")[0]}
+                                                </div>
+                                                <div style={{ fontSize: "12px", color: "var(--ibm-gray-50)", fontFamily: "monospace" }}>
+                                                    {nomeProduto(m.item_id).split(" — ")[1] || ""}
+                                                </div>
+                                            </td>
+                                            <td style={{ color: "var(--ibm-gray-70)" }}>{m.motivo || "—"}</td>
+                                            <td>
+                                                {m.status_anterior && m.status_novo ? (
+                                                    <div style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "12px" }}>
+                                                        <span className="ibm-badge ibm-badge-gray">
+                                                            {statusLabel[m.status_anterior] || m.status_anterior}
+                                                        </span>
+                                                        <ChevronRight size={12} color="var(--ibm-gray-50)" />
+                                                        <span className="ibm-badge ibm-badge-blue">
+                                                            {statusLabel[m.status_novo] || m.status_novo}
+                                                        </span>
+                                                    </div>
+                                                ) : (
+                                                    <span style={{ color: "var(--ibm-gray-50)" }}>—</span>
+                                                )}
+                                            </td>
+                                            <td style={{ color: "var(--ibm-gray-70)", fontSize: "12px" }}>
+                                                {m.observacao || "—"}
+                                            </td>
+                                            <td style={{ color: "var(--ibm-gray-50)", fontSize: "12px", whiteSpace: "nowrap" }}>
+                                                {new Date(m.criado_em).toLocaleDateString("pt-BR")}
+                                                <br />
+                                                {new Date(m.criado_em).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                            <Pagination
+                                total={movimentacoes.length}
+                                page={page}
+                                pageSize={pageSize}
+                                onPageChange={setPage}
+                                onPageSizeChange={setPageSize}
+                            />
+                        </>
+                    )}
+                </div>
+            </div>
 
             {/* Dialog Nova Movimentação */}
             <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-                <DialogContent className="max-w-lg">
+                <DialogContent style={{ borderRadius: 0, maxWidth: "520px" }}>
                     <DialogHeader>
-                        <DialogTitle>Nova Movimentação</DialogTitle>
+                        <DialogTitle style={{ fontFamily: "IBM Plex Sans", fontWeight: 400, fontSize: "18px" }}>
+                            Nova Movimentação
+                        </DialogTitle>
                     </DialogHeader>
-                    <div className="space-y-4 py-2">
-                        <div className="space-y-1">
-                            <Label>Tipo *</Label>
+                    <div style={{ display: "flex", flexDirection: "column", gap: "16px", padding: "8px 0" }}>
+
+                        {/* Tipo */}
+                        <div className="ibm-field">
+                            <label className="ibm-label ibm-label-required">Tipo</label>
                             <Select
                                 value={form.tipo}
-                                onValueChange={value => setForm(f => ({ ...f, tipo: value, motivo: "" }))}
+                                onValueChange={v => {
+                                    setForm(f => ({
+                                        ...f,
+                                        tipo: v,
+                                        motivo: "",
+                                        item_id: "",
+                                    }))
+                                    setItemSelecionado("")
+                                }}
                             >
-                                <SelectTrigger>
+                                <SelectTrigger style={{ borderRadius: 0, border: "none", borderBottom: "1px solid var(--ibm-gray-50)", background: "var(--ibm-gray-10)", height: "40px" }}>
                                     <SelectValue placeholder="Selecione o tipo" />
                                 </SelectTrigger>
                                 <SelectContent position="popper" className="bg-white z-9999">
@@ -189,35 +292,56 @@ export default function MovimentacoesPage() {
                                 </SelectContent>
                             </Select>
                         </div>
-                        <div className="space-y-1">
-                            <Label>Variação *</Label>
-                            <Select
-                                value={String(form.variacao_id)}
-                                onValueChange={value => setForm(f => ({ ...f, variacao_id: value }))}
+
+                        {/* Item com SearchDialog */}
+                        <div className="ibm-field">
+                            <label className="ibm-label ibm-label-required">Item</label>
+                            <button
+                                type="button"
+                                onClick={() => setItemDialogOpen(true)}
+                                disabled={!form.tipo}
+                                style={{
+                                    width: "100%",
+                                    height: "40px",
+                                    textAlign: "left",
+                                    padding: "0 12px",
+                                    background: !form.tipo ? "var(--ibm-gray-20)" : "var(--ibm-gray-10)",
+                                    border: "none",
+                                    borderBottom: "1px solid var(--ibm-gray-50)",
+                                    cursor: !form.tipo ? "not-allowed" : "pointer",
+                                    fontSize: "14px",
+                                    fontFamily: "IBM Plex Sans",
+                                    color: itemSelecionado ? "var(--ibm-gray-100)" : "var(--ibm-gray-50)",
+                                    display: "flex",
+                                    alignItems: "center",
+                                    justifyContent: "space-between",
+                                }}
                             >
-                                <SelectTrigger>
-                                    <SelectValue placeholder="Selecione a variação" />
-                                </SelectTrigger>
-                                <SelectContent position="popper" className="bg-white z-9999">
-                                    {variacoes.map(v => {
-                                        const produto = produtos.find(p => p.id === v.produto_id)
-                                        return (
-                                            <SelectItem key={v.id} value={String(v.id)}>
-                                                {produto?.nome} — {v.sku} (Estoque: {v.quantidade_estoque})
-                                            </SelectItem>
-                                        )
-                                    })}
-                                </SelectContent>
-                            </Select>
+                                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                    {itemSelecionado || (form.tipo ? "Selecionar item..." : "Selecione o tipo primeiro")}
+                                </span>
+                                {form.tipo && (
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--ibm-gray-50)" strokeWidth="2">
+                                        <circle cx="11" cy="11" r="8" /><path d="m21 21-4.35-4.35" />
+                                    </svg>
+                                )}
+                            </button>
+                            {form.tipo === "saida" && (
+                                <span style={{ fontSize: "11px", color: "var(--ibm-gray-50)", marginTop: "4px" }}>
+                                    Exibindo apenas itens com status Disponível
+                                </span>
+                            )}
                         </div>
-                        <div className="space-y-1">
-                            <Label>Motivo</Label>
+
+                        {/* Motivo */}
+                        <div className="ibm-field">
+                            <label className="ibm-label">Motivo</label>
                             <Select
                                 value={form.motivo}
-                                onValueChange={value => setForm(f => ({ ...f, motivo: value }))}
+                                onValueChange={v => setForm(f => ({ ...f, motivo: v }))}
                                 disabled={!form.tipo}
                             >
-                                <SelectTrigger>
+                                <SelectTrigger style={{ borderRadius: 0, border: "none", borderBottom: "1px solid var(--ibm-gray-50)", background: "var(--ibm-gray-10)", height: "40px" }}>
                                     <SelectValue placeholder="Selecione o motivo" />
                                 </SelectTrigger>
                                 <SelectContent position="popper" className="bg-white z-9999">
@@ -227,36 +351,44 @@ export default function MovimentacoesPage() {
                                 </SelectContent>
                             </Select>
                         </div>
-                        <div className="space-y-1">
-                            <Label>Quantidade *</Label>
-                            <Input
-                                type="number"
-                                value={form.quantidade}
-                                onChange={e => setForm(f => ({ ...f, quantidade: e.target.value }))}
-                                placeholder="0"
-                                min={1}
-                            />
-                        </div>
-                        <div className="space-y-1">
-                            <Label>Observação</Label>
-                            <Input
+
+                        {/* Observação */}
+                        <div className="ibm-field">
+                            <label className="ibm-label">Observação</label>
+                            <input
+                                className="ibm-input"
                                 value={form.observacao}
                                 onChange={e => setForm(f => ({ ...f, observacao: e.target.value }))}
                                 placeholder="Observação opcional"
+                                style={{ width: "100%" }}
                             />
                         </div>
                     </div>
-                    <DialogFooter>
-                        <Button variant="outline" onClick={fecharDialog}>Cancelar</Button>
-                        <Button
+                    <DialogFooter style={{ gap: 0 }}>
+                        <button className="ibm-btn-secondary" onClick={fecharDialog}>Cancelar</button>
+                        <button
+                            className="ibm-btn-primary"
                             onClick={handleSubmit}
                             disabled={registrarMutation.isPending}
                         >
                             {registrarMutation.isPending ? "Registrando..." : "Registrar"}
-                        </Button>
+                        </button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
+
+            {/* SearchDialog Item */}
+            <SearchDialog
+                open={itemDialogOpen}
+                onClose={() => setItemDialogOpen(false)}
+                onSelect={(id, nome) => {
+                    setForm(f => ({ ...f, item_id: id }))
+                    setItemSelecionado(nome)
+                }}
+                titulo="Selecionar Item"
+                items={itensParaDialog}
+                selectedId={form.item_id}
+            />
         </div>
     )
 }

@@ -2,7 +2,16 @@ export interface Usuario {
     id: number
     nome: string
     email: string
-    cargo: "admin" | "diretor" | "operador"
+    cargo: "operador" | "diretor" | "admin"
+    ativo: boolean
+    primeiro_acesso: boolean
+    criado_em: string
+}
+
+export interface Categoria {
+    id: number
+    nome: string
+    descricao?: string
     ativo: boolean
     criado_em: string
 }
@@ -13,12 +22,17 @@ export interface Fornecedor {
     cnpj?: string
     email?: string
     telefone?: string
+    celular?: string
+    site?: string
+    observacao?: string
     cep?: string
     logradouro?: string
     numero?: string
+    complemento?: string
     bairro?: string
     cidade?: string
     estado?: string
+    ativo: boolean
     criado_em: string
 }
 
@@ -26,41 +40,64 @@ export interface Produto {
     id: number
     nome: string
     descricao?: string
-    categoria?: string
+    modelo?: string
+    marca?: string
+    categoria_id?: number
     fornecedor_id?: number
+    estoque_minimo: number
+    garantia_meses?: number
+    ativo: boolean
     criado_em: string
-    variacoes: Variacao[]
+    itens?: Item[]
 }
 
-export interface Variacao {
+export interface Item {
     id: number
     produto_id: number
-    sku: string
+    espaco_id?: number
+    numero_serie: string
     cor?: string
-    atributos?: string
-    preco: number
-    quantidade_estoque: number
-    estoque_minimo: number
+    voltagem?: string
+    condicao: string
+    altura_cm?: number
+    largura_cm?: number
+    profundidade_cm?: number
+    peso_kg?: number
+    volume_m3?: number
+    preco_custo: number
+    preco_venda: number
+    status: string
+    localizacao?: string
+    observacao?: string
     ativo: boolean
-    alerta_estoque: boolean
     criado_em: string
+    atualizado_em: string
 }
 
 export interface Movimentacao {
     id: number
-    variacao_id: number
+    item_id: number
     usuario_id: number
-    tipo: "entrada" | "saida"
+    tipo: string
     motivo?: string
-    quantidade: number
+    status_anterior?: string
+    status_novo?: string
     observacao?: string
     criado_em: string
+}
+
+export interface AlertaEstoque {
+    produto_id: number
+    produto_nome: string
+    quantidade_disponivel: number
+    estoque_minimo: number
 }
 
 export interface TokenResponse {
     access_token: string
     refresh_token: string
     token_type: string
+    primeiro_acesso: boolean
 }
 
 export interface ViaCepResponse {

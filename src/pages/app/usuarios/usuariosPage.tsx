@@ -2,24 +2,20 @@ import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { usuarioApi } from "@/lib/api/usuario.api"
 import type { Usuario } from "@/types"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Card, CardContent } from "@/components/ui/card"
-import { Badge } from "@/components/ui/badge"
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { toast } from "sonner"
 import { Plus, Pencil, Trash2, UserCheck, UserX } from "lucide-react"
 import { useAuthContext } from "@/hooks/useAuthContext"
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 
-const emptyForm = {
-    nome: "",
-    email: "",
-    senha: "",
-    cargo: "operador" as string,
-}
-
+const emptyForm = { nome: "", email: "", senha: "", cargo: "operador" }
 const cargos = ["operador", "diretor", "admin"]
+
+const cargoConfig: Record<string, string> = {
+    admin: "ibm-badge-red",
+    diretor: "ibm-badge-blue",
+    operador: "ibm-badge-gray",
+}
 
 export default function UsuariosPage() {
     const queryClient = useQueryClient()
@@ -36,242 +32,194 @@ export default function UsuariosPage() {
 
     const criarMutation = useMutation({
         mutationFn: (data: typeof emptyForm) => usuarioApi.criar(data),
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ["usuarios"] })
-            fecharDialog()
-        }
+        onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["usuarios"] }); toast.success("Usuário cadastrado!"); fecharDialog() },
+        onError: (e: any) => toast.error(e?.response?.data?.detail || "Erro ao cadastrar usuário")
     })
 
     const atualizarMutation = useMutation({
-        mutationFn: ({ id, data }: { id: number; data: Partial<Usuario> }) =>
-            usuarioApi.atualizar(id, data),
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ["usuarios"] })
-            fecharDialog()
-        }
+        mutationFn: ({ id, data }: { id: number; data: Partial<Usuario> }) => usuarioApi.atualizar(id, data),
+        onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["usuarios"] }); toast.success("Usuário atualizado!"); fecharDialog() },
+        onError: () => toast.error("Erro ao atualizar usuário")
     })
 
     const deletarMutation = useMutation({
         mutationFn: usuarioApi.deletar,
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ["usuarios"] })
-            setDeleteDialogOpen(false)
-            setEditando(null)
-        }
+        onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["usuarios"] }); toast.success("Usuário removido!"); setDeleteDialogOpen(false); setEditando(null) },
+        onError: () => toast.error("Erro ao remover usuário")
     })
 
-    const abrirCriar = () => {
-        setEditando(null)
-        setForm(emptyForm)
-        setDialogOpen(true)
-    }
-
-    const abrirEditar = (usuario: Usuario) => {
-        setEditando(usuario)
-        setForm({
-            nome: usuario.nome,
-            email: usuario.email,
-            senha: "",
-            cargo: usuario.cargo,
-        })
-        setDialogOpen(true)
-    }
-
-    const fecharDialog = () => {
-        setDialogOpen(false)
-        setEditando(null)
-        setForm(emptyForm)
-    }
+    const fecharDialog = () => { setDialogOpen(false); setEditando(null); setForm(emptyForm) }
 
     const handleSubmit = () => {
-        if (!form.nome.trim() || !form.email.trim()) return
+        if (!form.nome.trim() || !form.email.trim()) { toast.warning("Nome e e-mail obrigatórios"); return }
         if (editando) {
-            atualizarMutation.mutate({
-            id: editando.id,
-            data: { 
-                nome: form.nome, 
-                email: form.email, 
-                cargo: form.cargo as "operador" | "diretor" | "admin"
-            }
-        })
+            atualizarMutation.mutate({ id: editando.id, data: { nome: form.nome, email: form.email, cargo: form.cargo as "operador" | "diretor" | "admin" } })
         } else {
-            if (!form.senha.trim()) return
+            if (!form.senha.trim()) { toast.warning("Senha obrigatória"); return }
             criarMutation.mutate(form)
         }
     }
 
-    const toggleAtivo = (usuario: Usuario) => {
-        atualizarMutation.mutate({
-            id: usuario.id,
-            data: { ativo: !usuario.ativo }
-        })
+    const toggleAtivo = (u: Usuario) => {
+        atualizarMutation.mutate({ id: u.id, data: { ativo: !u.ativo } })
     }
 
-    const corCargo = (cargo: string) => {
-        if (cargo === "admin") return "destructive"
-        if (cargo === "diretor") return "default"
-        return "secondary"
-    }
+    const initials = (nome: string) => nome.split(" ").slice(0, 2).map(n => n[0]).join("").toUpperCase()
 
     return (
-        <div className="p-6 space-y-6">
-            <div className="flex items-center justify-between">
-                <div>
-                    <h1 className="text-2xl font-bold text-gray-800">Usuários</h1>
-                    <p className="text-sm text-gray-500">Gerencie os usuários e cargos do sistema</p>
+        <div>
+            <div className="ibm-page-header">
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+                    <div>
+                        <div className="ibm-page-title">Usuários</div>
+                        <div className="ibm-page-desc">Gerencie os usuários e cargos do sistema</div>
+                    </div>
+                    <button className="ibm-btn-primary" onClick={() => { setEditando(null); setForm(emptyForm); setDialogOpen(true) }} style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                        <Plus size={16} />Novo Usuário
+                    </button>
                 </div>
-                <Button onClick={abrirCriar} className="gap-2">
-                    <Plus size={16} /> Novo Usuário
-                </Button>
             </div>
 
-            {isLoading ? (
-                <p className="text-center text-gray-400 py-8">Carregando...</p>
-            ) : usuarios.length === 0 ? (
-                <p className="text-center text-gray-400 py-8">Nenhum usuário cadastrado</p>
-            ) : (
-                <div className="grid gap-3">
-                    {usuarios.map(u => (
-                        <Card key={u.id} className={!u.ativo ? "opacity-60" : ""}>
-                            <CardContent className="flex items-center justify-between p-4">
-                                <div className="flex-1">
-                                    <div className="flex items-center gap-2">
-                                        <p className="font-medium">{u.nome}</p>
-                                        <Badge variant={corCargo(u.cargo)}>
-                                            {u.cargo}
-                                        </Badge>
-                                        {!u.ativo && (
-                                            <Badge variant="outline" className="text-gray-400">
-                                                Inativo
-                                            </Badge>
-                                        )}
-                                    </div>
-                                    <p className="text-sm text-gray-400 mt-0.5">{u.email}</p>
-                                    <p className="text-xs text-gray-300 mt-0.5">
-                                        Cadastrado em {new Date(u.criado_em).toLocaleDateString("pt-BR")}
-                                    </p>
-                                </div>
-                                <div className="flex gap-2">
-                                    {u.id !== usuarioLogado?.id && (
-                                        <Button
-                                            size="sm"
-                                            variant="ghost"
-                                            className={u.ativo
-                                                ? "text-yellow-500 hover:text-yellow-600 hover:bg-yellow-50"
-                                                : "text-green-500 hover:text-green-600 hover:bg-green-50"
-                                            }
-                                            onClick={() => toggleAtivo(u)}
-                                        >
-                                            {u.ativo ? <UserX size={15} /> : <UserCheck size={15} />}
-                                        </Button>
-                                    )}
-                                    <Button size="sm" variant="ghost" onClick={() => abrirEditar(u)}>
-                                        <Pencil size={15} />
-                                    </Button>
-                                    {u.id !== usuarioLogado?.id && (
-                                        <Button
-                                            size="sm"
-                                            variant="ghost"
-                                            className="text-red-500 hover:text-red-600 hover:bg-red-50"
-                                            onClick={() => { setEditando(u); setDeleteDialogOpen(true) }}
-                                        >
-                                            <Trash2 size={15} />
-                                        </Button>
-                                    )}
-                                </div>
-                            </CardContent>
-                        </Card>
-                    ))}
+            <div style={{ padding: "16px" }}>
+                <div className="ibm-section">
+                    {isLoading ? (
+                        <div style={{ padding: "40px", textAlign: "center", color: "var(--ibm-gray-50)" }}>Carregando...</div>
+                    ) : (
+                        <table className="ibm-table">
+                            <thead>
+                                <tr>
+                                    <th>USUÁRIO</th>
+                                    <th>E-MAIL</th>
+                                    <th>CARGO</th>
+                                    <th>STATUS</th>
+                                    <th>CADASTRO</th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {usuarios.map(u => (
+                                    <tr key={u.id} style={{ opacity: u.ativo ? 1 : 0.5 }}>
+                                        <td>
+                                            <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                                                <div style={{
+                                                    width: "32px", height: "32px", borderRadius: "50%",
+                                                    background: u.cargo === "admin" ? "var(--ibm-red)" : u.cargo === "diretor" ? "var(--ibm-blue)" : "var(--ibm-gray-70)",
+                                                    display: "flex", alignItems: "center", justifyContent: "center",
+                                                    color: "#fff", fontSize: "12px", fontWeight: 600, flexShrink: 0
+                                                }}>
+                                                    {initials(u.nome)}
+                                                </div>
+                                                <span style={{ fontWeight: 500 }}>{u.nome}</span>
+                                                {u.id === usuarioLogado?.id && (
+                                                    <span className="ibm-badge ibm-badge-teal" style={{ fontSize: "11px" }}>Você</span>
+                                                )}
+                                            </div>
+                                        </td>
+                                        <td style={{ color: "var(--ibm-gray-70)" }}>{u.email}</td>
+                                        <td>
+                                            <span className={`ibm-badge ${cargoConfig[u.cargo] || "ibm-badge-gray"}`}>
+                                                {u.cargo}
+                                            </span>
+                                        </td>
+                                        <td>
+                                            {u.ativo
+                                                ? <span className="ibm-badge ibm-badge-green"><span className="status-dot dot-green" />Ativo</span>
+                                                : <span className="ibm-badge ibm-badge-gray"><span className="status-dot dot-gray" />Inativo</span>}
+                                        </td>
+                                        <td style={{ color: "var(--ibm-gray-50)", fontSize: "12px" }}>
+                                            {new Date(u.criado_em).toLocaleDateString("pt-BR")}
+                                        </td>
+                                        <td>
+                                            <div style={{ display: "flex", gap: "4px" }}>
+                                                {u.id !== usuarioLogado?.id && (
+                                                    <button
+                                                        className="ibm-btn-ghost"
+                                                        style={{ padding: "4px 8px", height: "32px", color: u.ativo ? "var(--ibm-yellow)" : "var(--ibm-green)" }}
+                                                        onClick={() => toggleAtivo(u)}
+                                                        title={u.ativo ? "Desativar" : "Ativar"}
+                                                    >
+                                                        {u.ativo ? <UserX size={14} /> : <UserCheck size={14} />}
+                                                    </button>
+                                                )}
+                                                <button className="ibm-btn-ghost" style={{ padding: "4px 8px", height: "32px" }}
+                                                    onClick={() => { setEditando(u); setForm({ nome: u.nome, email: u.email, senha: "", cargo: u.cargo }); setDialogOpen(true) }}>
+                                                    <Pencil size={14} />
+                                                </button>
+                                                {u.id !== usuarioLogado?.id && (
+                                                    <button className="ibm-btn-ghost" style={{ padding: "4px 8px", height: "32px", color: "var(--ibm-red)" }}
+                                                        onClick={() => { setEditando(u); setDeleteDialogOpen(true) }}>
+                                                        <Trash2 size={14} />
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    )}
                 </div>
-            )}
+            </div>
 
-            {/* Dialog Criar/Editar */}
             <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-                <DialogContent className="max-w-lg">
+                <DialogContent style={{ borderRadius: 0, maxWidth: "480px" }}>
                     <DialogHeader>
-                        <DialogTitle>{editando ? "Editar Usuário" : "Novo Usuário"}</DialogTitle>
+                        <DialogTitle style={{ fontFamily: "IBM Plex Sans", fontWeight: 400, fontSize: "18px" }}>
+                            {editando ? "Editar Usuário" : "Novo Usuário"}
+                        </DialogTitle>
                     </DialogHeader>
-                    <div className="space-y-4 py-2">
-                        <div className="space-y-1">
-                            <Label>Nome *</Label>
-                            <Input
-                                value={form.nome}
-                                onChange={e => setForm(f => ({ ...f, nome: e.target.value }))}
-                                placeholder="Nome completo"
-                            />
+                    <div style={{ display: "flex", flexDirection: "column", gap: "16px", padding: "8px 0" }}>
+                        <div className="ibm-field">
+                            <label className="ibm-label ibm-label-required">Nome</label>
+                            <input className="ibm-input" value={form.nome} onChange={e => setForm(f => ({ ...f, nome: e.target.value }))} placeholder="Nome completo" style={{ width: "100%" }} />
                         </div>
-                        <div className="space-y-1">
-                            <Label>E-mail *</Label>
-                            <Input
-                                type="email"
-                                value={form.email}
-                                onChange={e => setForm(f => ({ ...f, email: e.target.value }))}
-                                placeholder="email@exemplo.com"
-                            />
+                        <div className="ibm-field">
+                            <label className="ibm-label ibm-label-required">E-mail</label>
+                            <input type="email" className="ibm-input" value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} placeholder="email@exemplo.com" style={{ width: "100%" }} />
                         </div>
                         {!editando && (
-                            <div className="space-y-1">
-                                <Label>Senha *</Label>
-                                <Input
-                                    type="password"
-                                    value={form.senha}
-                                    onChange={e => setForm(f => ({ ...f, senha: e.target.value }))}
-                                    placeholder="Mínimo 8 caracteres, maiúscula, número e especial"
-                                />
-                                <p className="text-xs text-gray-400">
-                                    A senha deve conter: mínimo 8 caracteres, letra maiúscula, minúscula, número e caractere especial
-                                </p>
+                            <div className="ibm-field">
+                                <label className="ibm-label ibm-label-required">Senha</label>
+                                <input type="password" className="ibm-input" value={form.senha} onChange={e => setForm(f => ({ ...f, senha: e.target.value }))} placeholder="Mín. 8 caracteres, maiúscula, número e especial" style={{ width: "100%" }} />
+                                <span style={{ fontSize: "11px", color: "var(--ibm-gray-50)", marginTop: "4px" }}>
+                                    Requisitos ISO 27001: mínimo 8 caracteres, maiúscula, minúscula, número e caractere especial
+                                </span>
                             </div>
                         )}
-                        <div className="space-y-1">
-                            <Label>Cargo *</Label>
-                            <Select
-                                value={form.cargo}
-                                onValueChange={value => setForm(f => ({ ...f, cargo: value }))}
-                            >
-                                <SelectTrigger>
+                        <div className="ibm-field">
+                            <label className="ibm-label ibm-label-required">Cargo</label>
+                            <Select value={form.cargo} onValueChange={v => setForm(f => ({ ...f, cargo: v }))}>
+                                <SelectTrigger style={{ borderRadius: 0, border: "none", borderBottom: "1px solid var(--ibm-gray-50)", background: "var(--ibm-gray-10)", height: "40px" }}>
                                     <SelectValue placeholder="Selecione o cargo" />
                                 </SelectTrigger>
                                 <SelectContent position="popper" className="bg-white z-9999">
-                                    {cargos.map(c => (
-                                        <SelectItem key={c} value={c}>
-                                            {c.charAt(0).toUpperCase() + c.slice(1)}
-                                        </SelectItem>
-                                    ))}
+                                    {cargos.map(c => <SelectItem key={c} value={c}>{c.charAt(0).toUpperCase() + c.slice(1)}</SelectItem>)}
                                 </SelectContent>
                             </Select>
                         </div>
                     </div>
-                    <DialogFooter>
-                        <Button variant="outline" onClick={fecharDialog}>Cancelar</Button>
-                        <Button
-                            onClick={handleSubmit}
-                            disabled={criarMutation.isPending || atualizarMutation.isPending}
-                        >
+                    <DialogFooter style={{ gap: 0 }}>
+                        <button className="ibm-btn-secondary" onClick={fecharDialog}>Cancelar</button>
+                        <button className="ibm-btn-primary" onClick={handleSubmit} disabled={criarMutation.isPending || atualizarMutation.isPending}>
                             {criarMutation.isPending || atualizarMutation.isPending ? "Salvando..." : "Salvar"}
-                        </Button>
+                        </button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
 
-            {/* Dialog Deletar */}
             <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-                <DialogContent>
+                <DialogContent style={{ borderRadius: 0, maxWidth: "480px" }}>
                     <DialogHeader>
-                        <DialogTitle>Confirmar exclusão</DialogTitle>
+                        <DialogTitle style={{ fontFamily: "IBM Plex Sans", fontWeight: 400, fontSize: "18px" }}>Confirmar exclusão</DialogTitle>
                     </DialogHeader>
-                    <p className="text-sm text-gray-600">
-                        Tem certeza que deseja excluir o usuário <strong>{editando?.nome}</strong>? Esta ação não pode ser desfeita.
+                    <p style={{ fontSize: "14px", color: "var(--ibm-gray-70)", padding: "8px 0" }}>
+                        Deseja remover o usuário <strong>{editando?.nome}</strong>? Esta ação não pode ser desfeita.
                     </p>
-                    <DialogFooter>
-                        <Button variant="outline" onClick={() => setDeleteDialogOpen(false)}>Cancelar</Button>
-                        <Button
-                            variant="destructive"
-                            onClick={() => editando && deletarMutation.mutate(editando.id)}
-                            disabled={deletarMutation.isPending}
-                        >
-                            {deletarMutation.isPending ? "Excluindo..." : "Excluir"}
-                        </Button>
+                    <DialogFooter style={{ gap: 0 }}>
+                        <button className="ibm-btn-secondary" onClick={() => setDeleteDialogOpen(false)}>Cancelar</button>
+                        <button className="ibm-btn-danger" onClick={() => editando && deletarMutation.mutate(editando.id)} disabled={deletarMutation.isPending}>
+                            {deletarMutation.isPending ? "Removendo..." : "Remover"}
+                        </button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
